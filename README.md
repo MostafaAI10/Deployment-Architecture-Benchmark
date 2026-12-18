@@ -8,12 +8,12 @@ application on Kubernetes). The application is the workload; the deployments and
 
 ## Team
 
-| Member | Student ID | Role |
-|---|---|---|
-| Mostafa Abdelhamed | 240101077 | Documentation lead and hybrid integration (Stage 4) |
-| Fatma Ahmed | 240102121 | Kubernetes engineer (Stage 3) |
-| Basmala Nabil | 240102990 | VM engineer (Stage 1) |
-| Steven Wael | 240102586 | Container engineer (Stage 2) |
+| Member | Role |
+|---|---|
+| Mostafa Abdelhamed | Documentation lead and hybrid integration (Stage 4) |
+| Fatma Ahmed | Kubernetes engineer (Stage 3) |
+| Basmala Nabil | VM engineer (Stage 1) |
+| Steven Wael | Container engineer (Stage 2) |
 
 The application (frontend, backend, database) was built by all four members. The team worked on one machine and carried
 out every stage together, so every member took part in all stages; the roles name who led each part. The team size of four
