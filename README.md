@@ -53,6 +53,101 @@ Browser --HTTP/JSON--> Flask (gunicorn) --SQLAlchemy--> PostgreSQL
 
 Details and diagrams: [ARCHITECTURE.md](ARCHITECTURE.md). Endpoints: [API.md](API.md).
 
+
+## Project Structure
+
+```text
+one-service-four-deployments/
+│
+├── backend/
+│   ├── app/
+│   │   ├── auth/
+│   │   │   └── decorators.py
+│   │   ├── routes/
+│   │   │   ├── admin.py
+│   │   │   ├── auth_routes.py
+│   │   │   ├── health.py
+│   │   │   ├── student.py
+│   │   │   └── util.py
+│   │   ├── services/
+│   │   │   ├── grading.py
+│   │   │   └── validation.py
+│   │   ├── __init__.py
+│   │   ├── config.py
+│   │   ├── db.py
+│   │   ├── errors.py
+│   │   ├── models.py
+│   │   └── serializers.py
+│   ├── tests/
+│   ├── pytest.ini
+│   ├── requirements.txt
+│   ├── requirements-dev.txt
+│   └── run.py
+│
+├── frontend/
+│   ├── css/
+│   │   └── style.css
+│   ├── js/
+│   │   ├── admin.js
+│   │   ├── api.js
+│   │   ├── app.js
+│   │   ├── auth.js
+│   │   └── student.js
+│   ├── admin-questions.html
+│   ├── admin-quiz.html
+│   ├── admin-results.html
+│   ├── admin.html
+│   ├── dashboard.html
+│   ├── index.html
+│   ├── login.html
+│   ├── quiz-details.html
+│   ├── quiz.html
+│   ├── quizzes.html
+│   ├── register.html
+│   ├── result.html
+│   └── results.html
+│
+├── database/
+│   ├── seed.py
+│   └── wait_for_db.py
+│
+├── vm/
+│   └── quiz-app.service
+│
+├── nginx/
+│   └── nginx.conf
+│
+├── k8s/
+│   ├── hybrid/
+│   │   └── configmap-hybrid.yaml
+│   ├── configmap.yaml
+│   ├── deployment.yaml
+│   ├── postgres.yaml
+│   ├── secret.example.yaml
+│   └── service.yaml
+│
+├── scripts/
+│   └── entrypoint.sh
+│
+├── tests/
+│   └── frontend/
+│       ├── mock_api.py
+│       └── test_frontend_e2e.py
+│
+├── Dockerfile
+├── docker-compose.yml
+├── .dockerignore
+├── .gitignore
+├── .env.example
+│
+├── README.md
+├── ARCHITECTURE.md
+├── API.md
+├── DEPLOYMENT.md
+├── MEASUREMENTS.md
+└── TESTING.md
+```
+
 ## Features
 
 * **Students:** register, log in and out, dashboard, browse active quizzes, answer multiple-choice questions, server-side
