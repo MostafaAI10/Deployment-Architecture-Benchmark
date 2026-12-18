@@ -1,5 +1,7 @@
 # Deployment Architecture Benchmark
 
+![image alt](https://github.com/MostafaAI10/Deadpool-AI/blob/571ce0c8a0df2f50e0312eb06e0c17772f66ca7d/Banner.png)
+
 One Service, Four Deployments.
 
 Benchmarking the same Flask & PostgreSQL service across four deployment architectures: **Virtual Machines**, **Docker Containers**, **Kubernetes**, and **Hybrid**. Comparing startup time, resource usage, scalability, resilience, and data persistence through real-world experiments.
