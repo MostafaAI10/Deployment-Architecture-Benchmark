@@ -1,6 +1,6 @@
 # Deployment Architecture Benchmark
 
-![image alt](https://github.com/MostafaAI10/Deadpool-AI/blob/571ce0c8a0df2f50e0312eb06e0c17772f66ca7d/Banner.png)
+![image alt](https://github.com/MostafaAI10/Deployment-Architecture-Benchmark/blob/199bb659963111685a0e4faf7aa844c3ceda3eb7/Banner.png)
 
 One Service, Four Deployments.
 
