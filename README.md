@@ -2,7 +2,7 @@
 
 One Service, Four Deployments.
 
-Benchmarking the same Flask & PostgreSQL service across four deployment architectures: Virtual Machines, Docker Containers, Kubernetes, and Hybrid. Comparing startup time, resource usage, scalability, resilience, and data persistence through real-world experiments.
+Benchmarking the same Flask & PostgreSQL service across four deployment architectures: **Virtual Machines**, **Docker Containers**, **Kubernetes**, and **Hybrid**. Comparing startup time, resource usage, scalability, resilience, and data persistence through real-world experiments.
 
 ## Team
 
@@ -301,20 +301,89 @@ Log in with the **VM's** `student1` password: the attempts stored on the VM appe
 (`kubectl delete pods -l app=quiz-app`) and the data is still there. The database sees the client as the host address on the
 VM network, not the Pod address.
 
-## Measured results
+## Benchmark Results
 
-Medians of three runs on one machine. Start-up means the time until `/api/ready` returns 200; the definition per model is in the
-report (Section 4).
+All results below were collected on the same Windows 11 machine. Start-up values are the **median of three runs**, measured
+until `/api/ready` returns HTTP 200. The exact procedure and measurement definitions are documented in
+[MEASUREMENTS.md](MEASUREMENTS.md).
 
-| Measure | VM | Containers | Kubernetes | Hybrid |
+### 1. Performance and resource usage
+
+| Measure | Virtual Machine | Containers | Kubernetes | Hybrid |
+|---|---:|---:|---:|---:|
+| **Start-up time** | **3.93 s** | 8.49 s | 13.0 s | 6.9 s* |
+| **Service disk usage** | **~256 MB** | ~701 MB | ~699 MB | ~343 MB |
+| **Idle memory** | ~161 MiB (1 copy) | ~135 MiB (1 copy) | 230–245 MiB (2 replicas) | ~243 MiB (2 Pods + VM DB) |
+
+\* Hybrid start-up measures the application tier only; restarting PostgreSQL on the VM takes 2.47 s.
+
+#### Start-up time
+
+![Start-up time comparison](charts/01_startup_time.png)
+
+#### Idle memory usage
+
+![Total idle memory comparison](charts/02_idle_memory_total.png)
+
+![Memory per application instance](charts/03_memory_per_application_instance.png)
+
+> **Memory comparison note:** The measurements use different tools (PSS on the VM, `docker stats`, and `kubectl top`).
+> Kubernetes and Hybrid run two application Pods, while the VM and Containers measurements use one application instance.
+> Treat these figures as indicative comparisons rather than exact like-for-like measurements.
+
+#### Disk usage
+
+![Service disk usage comparison](charts/04_service_disk_usage.png)
+
+![Platform disk overhead comparison](charts/05_platform_disk_overhead.png)
+
+> Platform overhead includes the VM guest disk and Kubernetes node/system files. Docker Desktop platform overhead was not measured.
+
+### 2. Resilience and recovery
+
+| Scenario | Virtual Machine | Containers | Kubernetes | Hybrid |
 |---|---|---|---|---|
-| Time to start | 3.93 s | 8.49 s | 13.0 s | 6.9 s (application tier); PostgreSQL restart 2.47 s |
-| Disk used by the service | about 256 MB | about 701 MB | about 699 MB | about 343 MB |
-| Memory when idle | about 161 MiB (1 copy) | about 135 MiB (1 copy) | 230 to 245 MiB (2 replicas) | about 243 MiB (2 Pods + VM database) |
-| Application stopped | Nginx 502; `kill -9` restarted by systemd in 4.76 s | stays `Exited` | Pod replaced in at most 7.4 s, service kept answering | Pods recreated, data intact; database stopped: recovery in about 13 s |
-| Four copies | 6 steps, 2 files, about 461 MiB | `--scale` rejected (fixed `container_name`) | 1 command, 7.6 s, about 456 MiB | 1 command, 7 s, about 450 MiB |
+| Application process / Pod failure | Nginx returns 502; systemd restarts the process in 4.76 s | Container remains `Exited` after `docker kill` | Pod replaced in up to 7.4 s; service keeps answering | Application Pods are recreated |
+| Database outage | Not separately timed in this scenario | Not separately timed in this scenario | Not separately timed in this scenario | Service recovers in about 13 s after PostgreSQL on the VM returns |
+| Data persistence | Data survives PostgreSQL and application restart | Named volume preserves data across `down` / `up` | PVC preserves data after database Pod deletion | Data remains on the VM database after application Pods are deleted |
 
-Measurement procedures: [MEASUREMENTS.md](MEASUREMENTS.md). Full discussion and screenshots: the technical report.
+![Failure recovery comparison](charts/06_failure_recovery.png)
+
+#### Operational capability matrix
+
+| Capability | Virtual Machine | Containers | Kubernetes | Hybrid |
+|---|:---:|:---:|:---:|:---:|
+| Restarts itself after a crash | Yes | No | Yes | Yes |
+| Keeps answering while one copy fails | No | No | Yes | Partial* |
+| Scales to four copies with one command | No | No | Yes | Yes |
+| Keeps data when the application is removed | Yes | Yes | Yes | Yes |
+
+![Resilience and operational capabilities](charts/07_resilience_capability_matrix.png)
+
+\* Hybrid application Pods recover automatically, but the service still depends on PostgreSQL running on the VM.
+
+### 3. Scaling to four application copies
+
+| Deployment | Effort | Time to four copies | Memory / Result |
+|---|---|---:|---|
+| Virtual Machine | Six manual steps, two files | Not timed precisely | ~461 MiB |
+| Containers | Scaling command rejected because of fixed `container_name` | Not achieved | N/A |
+| Kubernetes | One command | 7.6 s | ~456 MiB; 4/4 Pods ready |
+| Hybrid | One command | 7 s | ~450 MiB; 4/4 Pods ready, using PostgreSQL on the VM |
+
+![Four-copy scaling comparison](charts/08_four_copies_comparison.png)
+
+### 4. Key observations
+
+- **Virtual Machine** had the shortest measured start-up time and the lowest service disk usage, but scaling required manual configuration.
+- **Containers** provided a straightforward two-container deployment and persistent storage, but the current Compose configuration did not support `--scale` because of its fixed `container_name`.
+- **Kubernetes** had the longest start-up time in this benchmark, but provided Pod self-healing, continued service during one application Pod failure, and one-command scaling.
+- **Hybrid** combined Kubernetes application scaling and recovery with a PostgreSQL database hosted on the VM. The database remained a dependency and its outage interrupted the service.
+
+> **How to display the charts:** Copy the `charts/` folder from the accompanying chart-assets ZIP into the repository root, alongside this `README.md`.
+> Keep the filenames unchanged so the image links above render correctly on GitHub.
+
+Measurement procedures: [MEASUREMENTS.md](MEASUREMENTS.md). See also [ARCHITECTURE.md](ARCHITECTURE.md) for deployment diagrams and [TESTING.md](TESTING.md) for test details.
 
 ## Tests
 
