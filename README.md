@@ -1,10 +1,8 @@
-# Online Quiz System: One Service, Four Ways
+# Deployment Architecture Benchmark
 
-CET 322 Introduction to Cloud Computing
+One Service, Four Deployments
 
-A small web service (static frontend, Flask REST API, PostgreSQL) deployed under four models and compared with
-measurements taken by the team: **virtual machine**, **containers**, **Kubernetes** and a **hybrid** (database on the VM,
-application on Kubernetes). The application is the workload; the deployments and their comparison are the project.
+Benchmarking the same Flask & PostgreSQL service across four deployment architectures: **Virtual Machines**, **Docker Containers**, **Kubernetes**, and **Hybrid**. Comparing startup time, resource usage, scalability, resilience, and data persistence through real-world experiments.
 
 ## Team
 
