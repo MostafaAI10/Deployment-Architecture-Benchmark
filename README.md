@@ -1,108 +1,357 @@
-# Online Quiz System - Cloud Computing deployment workload
+# Deployment Architecture Benchmark
 
-A deliberately small three-component application (static frontend, Flask REST API, PostgreSQL) used as the
-**workload** for comparing four deployment approaches: **VM, Docker, Kubernetes, Hybrid (DB on VM + app in Kubernetes)**.
+One Service, Four Deployments.
 
-> **Verification status (read first):** the sandbox this was built in had no PostgreSQL, SQLAlchemy, Docker, Kubernetes
-> or network access. Only the checks listed as PASS in [TESTING.md](TESTING.md) were executed. The DB-backed pytest suite,
-> Docker, Kubernetes, VM and Hybrid stages are **prepared but NOT yet executed**. Run them on your machines and record results in TESTING.md.
+Benchmarking the same Flask & PostgreSQL service across four deployment architectures: Virtual Machines, Docker Containers, Kubernetes, and Hybrid. Comparing startup time, resource usage, scalability, resilience, and data persistence through real-world experiments.
 
-## 1. Overview and 2. Objectives
-Provide one portable application that (a) works identically in every environment, (b) is configured only through
-environment variables, (c) keeps all state in PostgreSQL, so deployments can be compared fairly.
+## Team
 
-## 3. Features
-Students: register, log in/out, dashboard, browse active quizzes, take multiple-choice quizzes (one answer per question,
-navigate freely), backend-graded result with review, attempt history with timestamps.
-Administrators: create/edit/delete quizzes, add/edit/delete questions and choices, mark the correct choice, hide quizzes,
-view all attempts and per-quiz summaries.
-
-## 4. Technology stack
-HTML5/CSS3/vanilla JS (Fetch API) - Python 3.12, Flask 3, SQLAlchemy 2 ORM, gunicorn - PostgreSQL 16 -
-Docker/Compose, Kubernetes (Minikube), Nginx (VM). Multi-arch: `python:3.12-slim`, `postgres:16-alpine` and
-`psycopg2-binary` all ship arm64 + amd64 builds (Apple M1 compatible).
-
-## 5-6. Architecture and communication
-`Browser -> HTTP/JSON -> Flask (gunicorn) -> SQLAlchemy -> PostgreSQL`. The browser never talks to the database.
-Flask also serves `frontend/` (Docker/Kubernetes); on the VM, Nginx serves it and proxies `/api/`. Because the frontend calls a
-relative `/api`, no CORS is needed (optional `CORS_ORIGINS` exists for split-origin setups). Sessions are signed cookies,
-so any number of replicas work with the same `SECRET_KEY`. Details and diagrams: [ARCHITECTURE.md](ARCHITECTURE.md).
-
-## 7. Database schema
-`users`, `quizzes`, `questions`, `choices`, `quiz_attempts`, `submitted_answers` (see ARCHITECTURE.md for the ER diagram).
-FKs cascade on delete; passwords are hashed (werkzeug scrypt); `role` is constrained to `student|admin`.
-
-## 8. Folder structure
-```
-backend/app/{__init__,config,db,models,errors,serializers}.py  routes/ services/ auth/   backend/tests/   backend/run.py
-frontend/*.html  css/  js/            database/{seed,wait_for_db}.py     scripts/entrypoint.sh
-nginx/nginx.conf  vm/quiz-app.service  k8s/{configmap,secret.example,postgres,deployment,service}.yaml  k8s/hybrid/
-tests/frontend/{test_frontend_e2e,mock_api}.py
-Dockerfile  docker-compose.yml  .env.example  .gitignore  .dockerignore
-README.md TESTING.md DEPLOYMENT.md ARCHITECTURE.md API.md MEASUREMENTS.md
-```
-Page notes: `admin-quiz.html` serves both *Create quiz* (no `?id`) and *Edit quiz* (`?id=N`); `results.html` is the attempt history;
-`admin-results.html` is student results management. `init.sql` is not needed: `database/seed.py` creates the schema.
-
-## 9. Prerequisites
-Python 3.12, PostgreSQL 14+ (16 recommended), Docker Desktop (for Docker/K8s), Minikube + kubectl, an Ubuntu VM (22.04/24.04).
-
-## 10-12. Local installation, environment, initialisation
-```bash
-cp .env.example .env            # edit values; generate SECRET_KEY: python3 -c "import secrets; print(secrets.token_hex(32))"
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r backend/requirements-dev.txt
-# create the DB once (psql as a superuser):  CREATE USER quizuser WITH PASSWORD '...'; CREATE DATABASE quizdb OWNER quizuser;
-set -a; source .env; set +a      # export variables into the shell
-python database/seed.py          # creates tables, admin, sample quizzes (idempotent)
-```
-Variables: `DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD SECRET_KEY FLASK_ENV` (+ `ADMIN_*`, `SEED_*`, `LOG_LEVEL`, `SESSION_COOKIE_SECURE`, `CORS_ORIGINS`).
-If PostgreSQL is down the app logs `Database not reachable ...` and `/api/ready` returns 503; API calls return 503 JSON.
-
-## 13. Credentials
-There are **no hard-coded passwords**. The admin account is `ADMIN_USERNAME` (default `admin`) with `ADMIN_PASSWORD` from your `.env`;
-the sample student is `student1` with `SEED_STUDENT_PASSWORD`. Seeding never overwrites an existing account.
-
-## 14. Run
-```bash
-cd backend && python run.py            # http://localhost:8000   (development)
-```
-## 15. Automated tests
-```bash
-# create an empty test DB first:  CREATE DATABASE quiz_test OWNER quizuser;
-export TEST_DB_PASSWORD='...'          # TEST_DB_HOST/PORT/USER/NAME optional
-cd backend && python -m pytest -v      # 65 DB-backed + 6 config cases; tables are dropped/created in quiz_test ONLY
-PYTHONPATH=. python -m unittest tests.test_grading tests.test_validation   # DB-free logic tests
-# browser tests against any running stack:
-pip install playwright && playwright install chromium
-BASE_URL=http://localhost:8080 ADMIN_PASSWORD=... STUDENT_PASSWORD=... python tests/frontend/test_frontend_e2e.py
-```
-## 16-19. Deployment
-Complete, ordered instructions for all four stages are in **[DEPLOYMENT.md](DEPLOYMENT.md)**. Quick start (Docker):
-`cp .env.example .env && docker compose up -d --build` then open http://localhost:8080.
-Measuring and comparing the stages: **[MEASUREMENTS.md](MEASUREMENTS.md)**.
-
-## 20. Troubleshooting
-| Symptom | Likely cause / fix |
+| Member | Role |
 |---|---|
-| `SECRET_KEY is not set` on start | export variables (`set -a; source .env; set +a`) or fix compose `env_file` |
-| `Database not reachable ... connection refused` | wrong `DB_HOST`/port, PostgreSQL stopped, or `listen_addresses`/`pg_hba.conf` not configured (Hybrid) |
-| `password authentication failed` | `DB_USER/DB_PASSWORD` differ from the DB role; with Docker the password is fixed at first volume init - `docker compose down -v` to reset |
-| `ADMIN_PASSWORD must be set` | seed runs on an empty DB and has no admin password |
-| Pod `CrashLoopBackOff` | `kubectl logs deploy/quiz-app`; usually DB host/secret. `ErrImageNeverPull` = image not loaded into Minikube |
-| 401 after login on HTTPS | `SESSION_COOKIE_SECURE=true` requires HTTPS end-to-end |
-| Nginx 502 | gunicorn not running: `sudo systemctl status quiz-app` |
+| Mostafa Abdelhamed | Documentation lead and hybrid integration (Stage 4) |
+| Fatma Ahmed | Kubernetes engineer (Stage 3) |
+| Basmala Nabil | VM engineer (Stage 1) |
+| Steven Wael | Container engineer (Stage 2) |
 
-## 21. API
-See [API.md](API.md).
+The application (frontend, backend, database) was built by all four members. The team worked on one machine and carried
+out every stage together, so every member took part in all stages; the roles name who led each part. The team size of four
+was agreed with the course instructor.
 
-## 22. Security notes
-Scrypt password hashing; role never accepted from clients; every admin route guarded server-side; correct answers never sent before
-submission; grading only on the server inside one DB transaction; HttpOnly + SameSite=Lax session cookies (this also blocks cross-site
-form POSTs, and all writes require a JSON body); ORM parameterised queries; the frontend builds DOM with `textContent` (no `innerHTML`);
-secrets only via environment/Secret; non-root container user; login failures use one generic message.
+## Status (all four stages executed)
 
-## 23. Known limitations
-No login rate-limiting, e-mail verification or password reset; one correct answer per question; no HTTPS termination in this repo;
-sessions last until the browser closes; editing a question's choices detaches old submitted answers (history rows stay, selected choice becomes NULL);
-deleting a quiz deletes its attempts; no DB migrations tool (schema created with `create_all`); **nothing has been run against real PostgreSQL yet** (see TESTING.md).
+| Stage | Result | Evidence |
+|---|---|---|
+| 1. Virtual machine | Service opens in the host browser through Nginx; data survives a restart of PostgreSQL and the application | Report, Figures 3 to 5 |
+| 2. Containers | Two containers on one network, data in a named volume, `docker compose down` and `up -d` keep the data | Report, Figures 6 to 8 |
+| 3. Kubernetes | Deployment with 2 replicas behind a Service, self-healing (Pod replaced), scaling 2 to 4 with one command, PVC keeps the data | Report, Figures 9 to 13 |
+| 4. Hybrid | Pods on Kubernetes use PostgreSQL on the VM; data intact after deleting every application Pod; automatic recovery after a database outage | Report, Figures 14 to 19 |
+
+Environment used: Windows 11 (24 GB RAM), VMware Workstation with Ubuntu 26.04.1 LTS (4 GB RAM, 2 vCPUs, NAT network
+192.168.66.0/24), Docker Desktop (engine 29.9.3), minikube v1.39.0 (Kubernetes v1.37.0), kubectl v1.36.1.
+
+## Architecture
+
+```
+Browser --HTTP/JSON--> Flask (gunicorn) --SQLAlchemy--> PostgreSQL
+```
+
+* Flask also serves `frontend/` (containers, Kubernetes). On the VM, Nginx serves it and proxies `/api/` to gunicorn.
+* The frontend calls a relative `/api`, so no CORS is needed. Sessions are signed cookies, so any number of replicas work
+  with the same `SECRET_KEY`.
+* `GET /api/health` is the liveness check (no database access). `GET /api/ready` is the readiness check (`SELECT 1`, returns
+  503 when the database is unreachable).
+* Only `DB_HOST` and the credentials change between stages.
+
+| Model | Application | Database |
+|---|---|---|
+| VM | gunicorn under systemd behind Nginx | PostgreSQL 18 on the same VM |
+| Containers | container `quiz-app` | container `quiz-db` (postgres:16-alpine) with volume `quiz-db-data` |
+| Kubernetes | Deployment `quiz-app`, 2 replicas, NodePort Service | Deployment `quiz-db` (postgres:16-alpine) with PVC `quiz-db-pvc` |
+| Hybrid | Deployment `quiz-app` on Kubernetes | PostgreSQL 18 on the VM, reached at the VM IP address |
+
+Details and diagrams: [ARCHITECTURE.md](ARCHITECTURE.md). Endpoints: [API.md](API.md).
+
+
+## Project Structure
+
+```text
+Deployment-Architecture-Benchmark/
+│
+├── backend/
+│   ├── app/
+│   │   ├── auth/
+│   │   │   └── decorators.py
+│   │   ├── routes/
+│   │   │   ├── admin.py
+│   │   │   ├── auth_routes.py
+│   │   │   ├── health.py
+│   │   │   ├── student.py
+│   │   │   └── util.py
+│   │   ├── services/
+│   │   │   ├── grading.py
+│   │   │   └── validation.py
+│   │   ├── __init__.py
+│   │   ├── config.py
+│   │   ├── db.py
+│   │   ├── errors.py
+│   │   ├── models.py
+│   │   └── serializers.py
+│   ├── tests/
+│   ├── pytest.ini
+│   ├── requirements.txt
+│   ├── requirements-dev.txt
+│   └── run.py
+│
+├── frontend/
+│   ├── css/
+│   │   └── style.css
+│   ├── js/
+│   │   ├── admin.js
+│   │   ├── api.js
+│   │   ├── app.js
+│   │   ├── auth.js
+│   │   └── student.js
+│   ├── admin-questions.html
+│   ├── admin-quiz.html
+│   ├── admin-results.html
+│   ├── admin.html
+│   ├── dashboard.html
+│   ├── index.html
+│   ├── login.html
+│   ├── quiz-details.html
+│   ├── quiz.html
+│   ├── quizzes.html
+│   ├── register.html
+│   ├── result.html
+│   └── results.html
+│
+├── database/
+│   ├── seed.py
+│   └── wait_for_db.py
+│
+├── vm/
+│   └── quiz-app.service
+│
+├── nginx/
+│   └── nginx.conf
+│
+├── k8s/
+│   ├── hybrid/
+│   │   └── configmap-hybrid.yaml
+│   ├── configmap.yaml
+│   ├── deployment.yaml
+│   ├── postgres.yaml
+│   ├── secret.example.yaml
+│   └── service.yaml
+│
+├── scripts/
+│   └── entrypoint.sh
+│
+├── tests/
+│   └── frontend/
+│       ├── mock_api.py
+│       └── test_frontend_e2e.py
+│
+├── Dockerfile
+├── docker-compose.yml
+├── .dockerignore
+├── .gitignore
+├── .env.example
+│
+├── README.md
+├── ARCHITECTURE.md
+├── API.md
+├── DEPLOYMENT.md
+├── MEASUREMENTS.md
+└── TESTING.md
+```
+
+## Features
+
+* **Students:** register, log in and out, dashboard, browse active quizzes, answer multiple-choice questions, server-side
+  grading with a per-question review, attempt history.
+* **Administrators:** create, edit and delete quizzes, questions and choices (one correct choice), hide quizzes, view all
+  attempts and per-quiz summaries.
+
+## Technology
+
+HTML, CSS and JavaScript (Fetch API); Python 3.12, Flask 3.1.1, SQLAlchemy 2.0.36, psycopg2-binary 2.9.10, gunicorn 23.0.0;
+PostgreSQL 16 (containers) and 18 (VM); Nginx 1.28.3 (VM); Docker, minikube, kubectl.
+
+## Repository layout
+
+```
+backend/app/        Flask application (routes, services, models, config)
+backend/tests/      pytest suite (needs PostgreSQL)
+frontend/           static pages, css/, js/
+database/           seed.py (schema and sample data), wait_for_db.py
+scripts/            entrypoint.sh (container start-up)
+nginx/nginx.conf    Nginx site for the VM
+vm/quiz-app.service systemd unit for the VM
+k8s/                configmap, postgres, deployment, service, secret.example, hybrid/configmap-hybrid.yaml
+tests/frontend/     browser tests (Playwright)
+Dockerfile  docker-compose.yml  .env.example
+README.md  ARCHITECTURE.md  API.md  DEPLOYMENT.md  TESTING.md  MEASUREMENTS.md
+```
+
+## Configuration
+
+Everything is read from environment variables. Copy `.env.example` to `.env`, edit it and **never commit `.env`**.
+
+| Variable | Meaning |
+|---|---|
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | database connection (`DB_HOST`: VM = `localhost`, Docker = `quiz-db`, Kubernetes = `quiz-db`, Hybrid = the VM IP) |
+| `SECRET_KEY` | signs the session cookies; use a long random value |
+| `FLASK_ENV`, `LOG_LEVEL`, `SESSION_COOKIE_SECURE` | runtime mode, logging, set `true` only behind HTTPS |
+| `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | administrator created by `database/seed.py` (never overwritten) |
+| `SEED_STUDENT_PASSWORD`, `SEED_SAMPLE_DATA`, `RUN_DB_INIT` | sample student `student1` and two sample quizzes |
+| `APP_PORT` | host port published by Docker Compose (default 8080) |
+
+There are no hard-coded passwords. Generate values, for example:
+`python -c "import secrets; print(secrets.token_hex(32))"`.
+
+## Run it
+
+### Stage 2: containers (Windows or Linux, quickest start)
+
+```
+copy .env.example .env          (cp on Linux; then edit the passwords and SECRET_KEY)
+docker compose up -d --build
+docker compose ps               (both containers: healthy)
+curl localhost:8080/api/ready   ({"database":"up","status":"ready"})
+```
+
+Open http://localhost:8080. Persistence test: note the row count with
+`docker exec quiz-db psql -U quizuser -d quizdb -c "select count(*) from quiz_attempts;"`, run `docker compose down` and
+`docker compose up -d`, and check that the count is unchanged. Never add `-v` to `down` (it deletes the volume).
+
+### Stage 1: virtual machine (Ubuntu, VMware or VirtualBox)
+
+1. Create the VM (we used 4 GB RAM, 2 vCPUs, 40 GB disk, NAT) and install Ubuntu and OpenSSH. Copy the project from the host
+   without secrets: `tar --exclude=.env --exclude=*.zip -czf quiz.tgz .` then `scp quiz.tgz user@VM_IP:~/` and extract it.
+2. `sudo apt install -y postgresql postgresql-contrib nginx curl`
+3. **Python 3.12.** On Ubuntu 26.04 the default Python is 3.14, which cannot run the pinned dependencies, and 3.12 is not in
+   the repositories. Install it with `uv` into a shared location:
+   ```
+   curl -LsSf https://astral.sh/uv/install.sh | sudo env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
+   sudo env UV_PYTHON_INSTALL_DIR=/opt/uv-python uv python install 3.12
+   ```
+4. Application user and files (runtime files only):
+   ```
+   sudo useradd --system --home /opt/online-quiz-system --shell /usr/sbin/nologin quiz
+   sudo mkdir -p /opt/online-quiz-system/backend
+   sudo cp -r backend/app backend/run.py backend/requirements.txt /opt/online-quiz-system/backend/
+   sudo cp -r database frontend /opt/online-quiz-system/
+   sudo env UV_PYTHON_INSTALL_DIR=/opt/uv-python uv venv --python 3.12 /opt/online-quiz-system/venv
+   sudo uv pip install --python /opt/online-quiz-system/venv/bin/python -r /opt/online-quiz-system/backend/requirements.txt
+   ```
+5. Database and settings (random passwords, file readable only by root and the service user):
+   ```
+   DBPASS=$(openssl rand -hex 12); SECRET=$(openssl rand -hex 32)
+   sudo -u postgres psql -c "CREATE USER quizuser WITH PASSWORD '$DBPASS';"
+   sudo -u postgres psql -c "CREATE DATABASE quizdb OWNER quizuser;"
+   ```
+   Write `/etc/quiz-app.env` with the variables from `.env.example` (`DB_HOST=localhost`), then
+   `sudo chown root:quiz /etc/quiz-app.env && sudo chmod 640 /etc/quiz-app.env && sudo chown -R quiz:quiz /opt/online-quiz-system`.
+6. Service and web server:
+   ```
+   sudo cp vm/quiz-app.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now quiz-app
+   sudo mkdir -p /var/www/quiz && sudo cp -r frontend/. /var/www/quiz/
+   sudo cp nginx/nginx.conf /etc/nginx/sites-available/quiz && sudo ln -sf /etc/nginx/sites-available/quiz /etc/nginx/sites-enabled/quiz
+   sudo rm -f /etc/nginx/sites-enabled/default && sudo nginx -t && sudo systemctl reload nginx
+   ```
+7. From the host browser open `http://VM_IP/` and log in.
+
+### Stage 3: Kubernetes (minikube on Windows, PowerShell)
+
+```
+minikube start --driver=docker --cpus=2 --memory=3072
+docker compose build                       (or docker build -t quiz-app:latest .)
+minikube image load quiz-app:latest        (the Deployment uses imagePullPolicy: Never)
+kubectl apply -f k8s/configmap.yaml
+$db=[guid]::NewGuid().ToString('N').Substring(0,24)
+$secret=[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')
+$admin='Quiz'+[guid]::NewGuid().ToString('N').Substring(0,12)+'1'
+$stud='Quiz'+[guid]::NewGuid().ToString('N').Substring(0,12)+'1'
+kubectl create secret generic quiz-secret "--from-literal=DB_USER=quizuser" "--from-literal=DB_PASSWORD=$db" "--from-literal=SECRET_KEY=$secret" "--from-literal=ADMIN_PASSWORD=$admin" "--from-literal=SEED_STUDENT_PASSWORD=$stud"
+kubectl apply -f k8s/postgres.yaml
+kubectl rollout status deployment/quiz-db
+kubectl apply -f k8s/deployment.yaml -f k8s/service.yaml
+kubectl rollout status deployment/quiz-app
+minikube service quiz-app --url            (keep this terminal open; use the printed address)
+```
+
+Print `$admin` and `$stud` once and keep them private; they are the admin and `student1` passwords of this cluster.
+
+* **Self-healing:** `kubectl delete pod POD_NAME`, then `kubectl get pods -l app=quiz-app` shows a replacement.
+* **Scaling:** `kubectl scale deployment quiz-app --replicas=4`, then back with `--replicas=2`.
+* **Persistence:** `kubectl delete pod -l app=quiz-db`; the PVC keeps the data.
+
+### Stage 4: hybrid (database on the VM, application on Kubernetes)
+
+On the VM (replace the network with your VM network):
+
+```
+PGVER=$(ls /etc/postgresql)
+echo "listen_addresses = '*'" | sudo tee /etc/postgresql/$PGVER/main/conf.d/quiz.conf
+echo "host quizdb quizuser 192.168.66.0/24 scram-sha-256" | sudo tee -a /etc/postgresql/$PGVER/main/pg_hba.conf
+sudo systemctl restart postgresql
+sudo systemctl stop quiz-app          (so only the Kubernetes application uses the database)
+```
+
+On Windows (replace `VM_IP`):
+
+```
+Test-NetConnection VM_IP -Port 5432
+kubectl run pg-test --rm -it --restart=Never --image=postgres:16-alpine -- pg_isready -h VM_IP -p 5432
+kubectl delete deployment quiz-db ; kubectl delete service quiz-db      (the PVC is kept)
+```
+
+Update `quiz-secret` so that `DB_PASSWORD` is the password of the **VM database** (recreate it as in Stage 3, using that
+value), then:
+
+```
+(Get-Content k8s\hybrid\configmap-hybrid.yaml) -replace 'REPLACE_WITH_VM_IP','VM_IP' | kubectl apply -f -
+kubectl rollout restart deployment/quiz-app
+kubectl rollout status deployment/quiz-app
+kubectl logs deploy/quiz-app --tail=40
+```
+
+Log in with the **VM's** `student1` password: the attempts stored on the VM appear. Delete the application Pods
+(`kubectl delete pods -l app=quiz-app`) and the data is still there. The database sees the client as the host address on the
+VM network, not the Pod address.
+
+## Measured results
+
+Medians of three runs on one machine. Start-up means the time until `/api/ready` returns 200; the definition per model is in the
+report (Section 4).
+
+| Measure | VM | Containers | Kubernetes | Hybrid |
+|---|---|---|---|---|
+| Time to start | 3.93 s | 8.49 s | 13.0 s | 6.9 s (application tier); PostgreSQL restart 2.47 s |
+| Disk used by the service | about 256 MB | about 701 MB | about 699 MB | about 343 MB |
+| Memory when idle | about 161 MiB (1 copy) | about 135 MiB (1 copy) | 230 to 245 MiB (2 replicas) | about 243 MiB (2 Pods + VM database) |
+| Application stopped | Nginx 502; `kill -9` restarted by systemd in 4.76 s | stays `Exited` | Pod replaced in at most 7.4 s, service kept answering | Pods recreated, data intact; database stopped: recovery in about 13 s |
+| Four copies | 6 steps, 2 files, about 461 MiB | `--scale` rejected (fixed `container_name`) | 1 command, 7.6 s, about 456 MiB | 1 command, 7 s, about 450 MiB |
+
+Measurement procedures: [MEASUREMENTS.md](MEASUREMENTS.md). Full discussion and screenshots: the technical report.
+
+## Tests
+
+```
+cd backend
+export TEST_DB_PASSWORD=...        (an empty database quiz_test owned by quizuser must exist)
+python -m pytest -q
+```
+
+The suite (92 tests: grading, validation, configuration, API and database models) passed against PostgreSQL 16 with
+Python 3.12. Browser tests: `tests/frontend/test_frontend_e2e.py` (see [TESTING.md](TESTING.md)).
+
+## Troubleshooting
+
+| Symptom | Likely cause and fix |
+|---|---|
+| `SECRET_KEY is not set` | variables not exported or `env_file` missing |
+| `Database not reachable ... connection refused` | wrong `DB_HOST` or port, PostgreSQL stopped, or in Hybrid `listen_addresses` and `pg_hba.conf` not configured |
+| `password authentication failed` | credentials differ from the database role. With Docker the password is fixed when the volume is first created |
+| `no pg_hba.conf entry for host X` | add a rule for the address X shown in the message (Hybrid) |
+| `pip` fails to install psycopg2-binary on Ubuntu 26.04 | default Python 3.14 is not supported by the pinned versions; use Python 3.12 (Stage 1, step 3) |
+| Pod `ErrImageNeverPull` | image not loaded: `minikube image load quiz-app:latest` |
+| Pods `0/1` in Hybrid | readiness fails while PostgreSQL on the VM is down; they recover by themselves when it returns |
+| `kubectl top` says Metrics API not available | `minikube addons enable metrics-server` and wait a few minutes |
+| Cannot reach the NodePort on Windows | use `minikube service quiz-app --url` and keep the terminal open |
+| `docker compose up --scale quiz-app=4` rejected | the service has a fixed `container_name` |
+| Nginx 502 on the VM | gunicorn is not running: `sudo systemctl status quiz-app` |
+
+## Security notes
+
+Passwords hashed with scrypt; the role is never accepted from clients; admin routes are checked on the server; correct answers
+are not sent before submission; grading runs on the server in one transaction; HttpOnly, SameSite=Lax session cookies;
+parameterised ORM queries; the frontend builds the DOM with `textContent`; secrets come only from environment variables or a
+Kubernetes Secret and are never committed; the container runs as a non-root user.
+
+## Known limitations
+
+No login rate limiting, e-mail verification or password reset; one correct answer per question; no HTTPS termination in this
+repository (a firewall is not enabled on the lab VM); sessions last until the browser closes; deleting a quiz deletes its
+attempts; the schema is created with `create_all` (no migration tool); the hybrid database rule allows a whole lab network.
