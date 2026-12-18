@@ -55,7 +55,7 @@ Details and diagrams: [ARCHITECTURE.md](ARCHITECTURE.md). Endpoints: [API.md](AP
 ## Project Structure
 
 ```text
-one-service-four-deployments/
+Deployment-Architecture-Benchmark/
 │
 ├── backend/
 │   ├── app/
