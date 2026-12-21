@@ -45,7 +45,7 @@ Because the real backend was never executed, **expect to find bugs on first run*
 ## Issues / limitations
 * SQL behaviour (cascades, `SET NULL`, advisory lock, `Session.get(options=...)`) is unverified.
 * Interpretation of requested cases: *duplicate submissions* = same question twice in one payload is rejected (400); retaking a quiz is allowed and creates a new attempt. *Missing questions* = unanswered questions count as incorrect (stored with NULL choice); a fully empty submission is rejected.
-* The mock API is not evidence about the backend; it only shows the JavaScript works against the documented contract.
+* The mock API is not evidence about the backend; it only shows the JavaScript works against the documented contract
 
 ## Manual checklist for the demonstration (fill in on your machine)
 | # | Step | Expected | Actual | Pass/Fail |
