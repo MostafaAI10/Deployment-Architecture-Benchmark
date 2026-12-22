@@ -6,6 +6,10 @@ One Service, Four Deployments.
 
 Benchmarking the same Flask & PostgreSQL service across four deployment architectures: **Virtual Machines**, **Docker Containers**, **Kubernetes**, and **Hybrid**. Comparing startup time, resource usage, scalability, resilience, and data persistence through real-world experiments.
 
+
+https://github.com/user-attachments/assets/eff22b00-c50a-4b49-95e2-35dea36e8992
+
+
 ## Team
 
 | Member | Role |
