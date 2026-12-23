@@ -33,7 +33,7 @@ Auth = Flask session cookie set by `/login` or `/register` (send `credentials: s
 | PUT `/admin/questions/<id>` | any of `question_text, question_order, choices` (choices are replaced as a set) | 200 `{question}` | 400, 404 |
 | DELETE `/admin/questions/<id>` | - | 200 `{message}` | 404 |
 | GET `/admin/results[?quiz_id=N]` | - | 200 `{results:[attempt + user_id, username]}` | |
-| GET `/admin/quizzes/<id>/results` | - | 200 `{quiz, summary:{attempts,average_score,highest_score,lowest_score}, results}` | 404 |
+| GET `/admin/quizzes/<id>/results` |  | 200 `{quiz, summary:{attempts,average_score,highest_score,lowest_score}, results}` | 404 |
 
 ## Operations
 | GET `/health` | liveness, no DB | 200 `{status:"ok"}` |
