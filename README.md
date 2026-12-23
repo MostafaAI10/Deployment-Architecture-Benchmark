@@ -425,8 +425,4 @@ are not sent before submission; grading runs on the server in one transaction; H
 parameterised ORM queries; the frontend builds the DOM with `textContent`; secrets come only from environment variables or a
 Kubernetes Secret and are never committed; the container runs as a non-root user.
 
-## Known limitations
 
-No login rate limiting, e-mail verification or password reset; one correct answer per question; no HTTPS termination in this
-repository (a firewall is not enabled on the lab VM); sessions last until the browser closes; deleting a quiz deletes its
-attempts; the schema is created with `create_all` (no migration tool); the hybrid database rule allows a whole lab network.
