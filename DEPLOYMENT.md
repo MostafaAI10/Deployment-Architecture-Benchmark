@@ -177,7 +177,7 @@ minikube service quiz-app --url
 ```
 ### 4.4 Demonstration / proof checklist
 1. VM: `sudo systemctl status postgresql`.  2. K8s: `kubectl get pods -l app=quiz-app` (all Ready).
-3. Log in as `student1` in the browser 
+3. Log in as `student1` in the browser and submit a quiz.
 4. Prove it is in the VM database:
    `sudo -u postgres psql quizdb -c "select a.id,u.username,q.title,a.score,a.submitted_at from quiz_attempts a join users u on u.id=a.user_id join quizzes q on q.id=a.quiz_id order by a.id desc limit 5;"`
 5. `kubectl delete pods -l app=quiz-app`; wait until new Pods are Ready.  6. Log in again -> *My results* still lists the attempt.
