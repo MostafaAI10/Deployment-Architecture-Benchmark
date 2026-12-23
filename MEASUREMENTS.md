@@ -1,7 +1,7 @@
 # Measurement guide (no results are pre-filled)
 
 Use the **same commit/image, sample data, observation window (e.g. 5 min idle after start) and workload** in each stage.
-Record each metric 3 times and use the median. Note hardware (e.g. M1, 8 GB) and VM size (vCPU/RAM).
+Record each metric 3 times and use the median. 
 
 ## Fair workload
 ```bash
